@@ -12,10 +12,10 @@
     <header class="bg-slate-900 text-white h-14 flex items-center justify-between px-6 shadow-md z-20">
         <div class="flex items-center gap-2">
             <h1 class="font-bold tracking-wider text-lg">KCC GLASS Admin</h1>
-            <span class="text-xs bg-gray-700 px-2 py-1 rounded">Smart Plan v2.0</span>
+            <span class="text-xs bg-gray-700 px-2 py-1 rounded">Smart Plan v2.5</span>
         </div>
         <div class="flex gap-2">
-            <button onclick="loadData()" class="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1">🔄 새로고침</button>
+            <button onclick="loadData()" class="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1">🔄 데이터 불러오기</button>
             <button onclick="downloadHighResImage()" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow-lg border border-emerald-400">💾 도면 저장 (고화질)</button>
         </div>
     </header>
@@ -26,11 +26,13 @@
                 <h3 class="font-bold text-blue-900 text-sm mb-2">👨‍💼 상담사 정보 (명함)</h3>
                 <input type="text" id="consultantName" placeholder="상담사 성함 (예: 김KCC)" class="w-full text-sm p-2 border rounded mb-2">
                 <input type="text" id="consultantPhone" placeholder="연락처 (예: 010-0000-0000)" class="w-full text-sm p-2 border rounded">
-                <p class="text-[10px] text-gray-400 mt-1">* 도면 저장 시 하단에 합성됩니다.</p>
+                <p class="text-[10px] text-gray-400 mt-1">* 이미지 저장 시 하단에 합성됩니다.</p>
             </div>
 
             <div class="p-3 bg-gray-50 border-b"><h2 class="font-bold text-gray-700 text-sm">📋 고객 접수 목록</h2></div>
-            <div id="customerList" class="flex-1 overflow-y-auto p-2 space-y-2 bg-white"></div>
+            <div id="customerList" class="flex-1 overflow-y-auto p-2 space-y-2 bg-white">
+                <div class="text-center py-10 text-xs text-gray-400">상단 '데이터 불러오기'를 눌러주세요</div>
+            </div>
             
             <div class="p-4 border-t bg-gray-50">
                 <label class="block text-xs font-bold text-gray-700 mb-2">배경 도면 업로드</label>
@@ -55,7 +57,7 @@
 
     <script>
         // ★★★ 배포된 Apps Script URL을 여기에 넣으세요 ★★★
-        const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwjmu1V8U7qdtGq-o6Qed23SdNAUvGQ8udLKo5BOmgz1DLu7uOHGHUv7K_-3MvtEpKR/exec"; 
+        const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxhpRPirENs4CbiILtDnpJ0MDj1aW9IrmswQVY0i4nq6OUKn_cEfplbw8imznIizGME/exec"; 
 
         let customers = {}, items = [], bgImage = new Image(), isBgLoaded = false;
         let scale = 1, panX = 0, panY = 0;
@@ -67,22 +69,29 @@
         function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight; draw(); }
         window.addEventListener('resize', resize); resize();
 
-        // 전화번호 하이픈 자동 포맷팅
         function formatPhone(str) {
             if(!str) return "";
-            return str.replace(/[^0-9]/g, '').replace(/^(\d{2,3})(\d{3,4})(\d{4})$/, `$1-$2-$3`);
+            return str.toString().replace(/[^0-9]/g, '').replace(/^(\d{2,3})(\d{3,4})(\d{4})$/, `$1-$2-$3`);
         }
 
-        // 데이터 불러오기 (GET)
+        // ★ 데이터 불러오기 (에러 처리 강화) ★
         function loadData() {
             const list = document.getElementById('customerList');
             list.innerHTML = '<div class="text-center py-4 text-sm text-gray-500">로딩중...</div>';
             
-            fetch(`${APPS_SCRIPT_URL}?op=read`, { method: "GET" })
-                .then(res => { if(!res.ok) throw new Error("서버 응답 오류"); return res.json(); })
-                .then(data => { customers = data; renderList(); })
+            fetch(`${APPS_SCRIPT_URL}?op=read`)
+                .then(res => res.json())
+                .then(data => { 
+                    customers = data; 
+                    renderList(); 
+                })
                 .catch(err => {
-                    list.innerHTML = `<div class="text-red-500 text-xs p-4 text-center">로드 실패<br>${err.message}</div>`;
+                    list.innerHTML = `<div class="text-red-500 text-xs p-4 text-center">
+                        <b>로드 실패</b><br>
+                        1. 앱스 스크립트 '새 버전' 배포 확인<br>
+                        2. 권한 '모든 사용자' 확인<br><br>
+                        <a href="${APPS_SCRIPT_URL}?op=read" target="_blank" class="underline text-blue-500">브라우저에서 테스트하기</a>
+                        </div>`;
                 });
         }
 
@@ -114,19 +123,16 @@
 
         function loadToCanvas(id) {
             const data = customers[id];
-            // 박스 초기 위치를 "화면 중앙"이 아니라 "이미지 중앙" 근처로 배치
             const startX = isBgLoaded ? bgImage.width/2 : 400;
             const startY = isBgLoaded ? bgImage.height/2 : 300;
 
             items = data.windows.map((w, i) => ({
                 id: i, loc: w.location, size: `${w.width}x${w.height}`,
-                dx: startX, dy: startY, // 점 위치 (이미지 기준)
-                // 박스 위치 (이미지 기준 좌표계로 변환하여 저장)
-                bx: startX + 50 + (i%2)*220, 
-                by: startY - 100 + Math.floor(i/2)*80, 
+                dx: startX, dy: startY, 
+                bx: startX + 50 + (i%2)*220, by: startY - 100 + Math.floor(i/2)*80, 
                 bw: 200, bh: 65, col: "#1e3a8a"
             }));
-            alert(`${data.name} 고객님 데이터를 불러왔습니다.\n점과 박스를 도면에 맞게 배치해주세요.`);
+            alert(`${data.name} 고객님 데이터 로드 완료`);
             draw();
         }
 
@@ -148,7 +154,7 @@
 
         function draw() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = "#e5e7eb"; ctx.fillRect(0,0, canvas.width, canvas.height); // 배경색
+            ctx.fillStyle = "#e5e7eb"; ctx.fillRect(0,0, canvas.width, canvas.height);
 
             ctx.save();
             ctx.translate(panX, panY); 
@@ -160,56 +166,38 @@
                 ctx.shadowBlur=0;
             }
 
-            // 그리기 (모든 좌표는 이미지 기준)
             items.forEach(it => {
-                // 연결선
                 ctx.beginPath(); ctx.moveTo(it.dx, it.dy); ctx.lineTo(it.bx+it.bw/2, it.by+it.bh/2);
                 ctx.strokeStyle = it.col; ctx.lineWidth = 2/scale; ctx.setLineDash([5,3]); ctx.stroke(); ctx.setLineDash([]);
 
-                // 점
                 ctx.beginPath(); ctx.arc(it.dx, it.dy, 8/scale, 0, Math.PI*2);
                 ctx.fillStyle = "rgba(239, 68, 68, 0.9)"; ctx.fill(); 
                 ctx.strokeStyle = "white"; ctx.lineWidth = 2/scale; ctx.stroke();
 
-                // 박스
                 ctx.fillStyle="rgba(255,255,255,0.95)"; 
                 ctx.shadowColor="rgba(0,0,0,0.2)"; ctx.shadowBlur=5/scale; ctx.shadowOffsetY=3/scale;
                 ctx.fillRect(it.bx, it.by, it.bw, it.bh);
-                
                 ctx.shadowColor="transparent";
                 ctx.strokeStyle = (selectedIdx===it.id) ? "#ef4444" : it.col; 
                 ctx.lineWidth = 2/scale; 
                 ctx.strokeRect(it.bx, it.by, it.bw, it.bh);
 
-                // 텍스트 (Scale에 따라 깨지지 않게 보정 필요하지만, 간단하게 처리)
-                // 텍스트 크기도 줌에 따라 같이 커져야 함 (이미지 좌표계이므로)
                 ctx.fillStyle=it.col; ctx.font=`bold 15px Pretendard`; ctx.fillText(it.loc, it.bx+10, it.by+25);
                 ctx.fillStyle="#666"; ctx.font=`13px Pretendard`; ctx.fillText(it.size, it.bx+10, it.by+48);
             });
 
             ctx.restore();
-            
-            // 화면상 워터마크 (저장용 아님)
-            ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.font = "bold 14px Pretendard"; 
-            ctx.fillText("PREVIEW MODE", 20, canvas.height - 20);
+            ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.font = "bold 14px Pretendard"; ctx.fillText("PREVIEW MODE", 20, canvas.height - 20);
         }
 
-        // --- 마우스 인터랙션 (좌표계 변환 필수) ---
         function getPos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX-r.left, y: e.clientY-r.top }; }
-        
-        // 화면 좌표(Screen) -> 이미지 좌표(World) 변환
         function toWorld(sx, sy) { return { x: (sx - panX)/scale, y: (sy - panY)/scale }; }
 
         canvas.addEventListener('mousedown', e => {
-            const p = getPos(e); const wp = toWorld(p.x, p.y);
-            lastX = p.x; lastY = p.y;
-            
-            // 역순 체크
+            const p = getPos(e); const wp = toWorld(p.x, p.y); lastX = p.x; lastY = p.y;
             for(let i=items.length-1; i>=0; i--) {
                 const it=items[i];
-                // 박스 체크 (World 좌표계)
                 if(wp.x>=it.bx && wp.x<=it.bx+it.bw && wp.y>=it.by && wp.y<=it.by+it.bh) { dragTarget='box'; selectedIdx=it.id; items.push(items.splice(i,1)[0]); draw(); return; }
-                // 점 체크
                 if(Math.sqrt((wp.x-it.dx)**2 + (wp.y-it.dy)**2) < 15/scale) { dragTarget='dot'; selectedIdx=it.id; items.push(items.splice(i,1)[0]); draw(); return; }
             }
             dragTarget='map'; selectedIdx=-1; draw();
@@ -218,11 +206,8 @@
         canvas.addEventListener('mousemove', e => {
             if(!dragTarget) return;
             const p = getPos(e); 
-            // 이동량(Delta)을 Scale로 나누어야 이미지상에서의 이동거리가 됨
             const dx = (p.x - lastX) / scale; 
             const dy = (p.y - lastY) / scale;
-            
-            // 맵 이동은 화면 좌표계 기준
             if(dragTarget==='map') { panX += (p.x - lastX); panY += (p.y - lastY); }
             else {
                 const cur = items[items.length-1];
@@ -231,73 +216,45 @@
             }
             lastX = p.x; lastY = p.y; draw();
         });
-
         canvas.addEventListener('mouseup', () => dragTarget=null);
         canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY>0?-0.1:0.1); }, {passive:false});
 
-
-        // ★★★ 핵심: 고화질 도면 저장 (Footer 포함) ★★★
+        // ★ 고화질 저장 + 로고 + 명함 합성 ★
         function downloadHighResImage() {
             if(!isBgLoaded) return alert("도면 이미지가 없습니다.");
             
             const cName = document.getElementById('consultantName').value || "상담사";
             const cPhone = document.getElementById('consultantPhone').value || "";
             
-            // 1. 임시 캔버스 생성 (이미지 원본 크기 + 하단 Footer 공간)
             const tempCanvas = document.createElement('canvas');
             const tCtx = tempCanvas.getContext('2d');
-            const footerH = 100; // 하단 바 높이
+            const footerH = 100;
             
             tempCanvas.width = bgImage.width;
             tempCanvas.height = bgImage.height + footerH;
             
-            // 2. 배경 그리기
             tCtx.fillStyle = "white"; tCtx.fillRect(0,0, tempCanvas.width, tempCanvas.height);
             tCtx.drawImage(bgImage, 0, 0);
             
-            // 3. 아이템 그리기 (이미 좌표가 이미지 기준이므로 Scale=1로 그리면 됨)
             items.forEach(it => {
-                // 연결선
                 tCtx.beginPath(); tCtx.moveTo(it.dx, it.dy); tCtx.lineTo(it.bx+it.bw/2, it.by+it.bh/2);
                 tCtx.strokeStyle = it.col; tCtx.lineWidth = 3; tCtx.setLineDash([8,5]); tCtx.stroke(); tCtx.setLineDash([]);
-
-                // 점
                 tCtx.beginPath(); tCtx.arc(it.dx, it.dy, 12, 0, Math.PI*2);
                 tCtx.fillStyle = "red"; tCtx.fill(); tCtx.strokeStyle="white"; tCtx.lineWidth=3; tCtx.stroke();
-
-                // 박스
-                tCtx.fillStyle = "rgba(255,255,255,0.95)";
-                tCtx.fillRect(it.bx, it.by, it.bw, it.bh);
+                tCtx.fillStyle = "rgba(255,255,255,0.95)"; tCtx.fillRect(it.bx, it.by, it.bw, it.bh);
                 tCtx.strokeStyle = it.col; tCtx.lineWidth = 3; tCtx.strokeRect(it.bx, it.by, it.bw, it.bh);
-
-                // 텍스트 (고화질용 폰트 크기 조정 필요없음, 1:1 매칭)
                 tCtx.fillStyle = it.col; tCtx.font = "bold 20px sans-serif"; tCtx.fillText(it.loc, it.bx+15, it.by+35);
                 tCtx.fillStyle = "#555"; tCtx.font = "18px sans-serif"; tCtx.fillText(it.size, it.bx+15, it.by+65);
             });
 
-            // 4. Footer (로고 & 상담사 정보) 그리기
-            const fy = bgImage.height; // footer 시작 Y좌표
-            tCtx.fillStyle = "#1e3a8a"; // KCC Blue
-            tCtx.fillRect(0, fy, tempCanvas.width, footerH);
+            const fy = bgImage.height;
+            tCtx.fillStyle = "#1e3a8a"; tCtx.fillRect(0, fy, tempCanvas.width, footerH);
+            tCtx.fillStyle = "white"; tCtx.font = "bold 40px sans-serif"; tCtx.fillText("KCC GLASS", 30, fy + 65);
             
-            // 로고 텍스트
-            tCtx.fillStyle = "white";
-            tCtx.font = "bold 40px sans-serif";
-            tCtx.fillText("KCC GLASS", 30, fy + 65);
-            
-            // 구분선
-            tCtx.strokeStyle = "rgba(255,255,255,0.3)"; tCtx.lineWidth = 2;
-            tCtx.beginPath(); tCtx.moveTo(280, fy+20); tCtx.lineTo(280, fy+80); tCtx.stroke();
-
-            // 상담사 정보
             tCtx.textAlign = "right";
-            tCtx.fillStyle = "white";
-            tCtx.font = "bold 24px sans-serif";
-            tCtx.fillText(`담당: ${cName}`, tempCanvas.width - 40, fy + 40);
-            tCtx.font = "20px sans-serif";
-            tCtx.fillText(`📞 ${cPhone}`, tempCanvas.width - 40, fy + 75);
+            tCtx.fillStyle = "white"; tCtx.font = "bold 24px sans-serif"; tCtx.fillText(`담당: ${cName}`, tempCanvas.width - 40, fy + 40);
+            tCtx.font = "20px sans-serif"; tCtx.fillText(`📞 ${cPhone}`, tempCanvas.width - 40, fy + 75);
 
-            // 5. 다운로드 트리거
             const link = document.createElement('a');
             link.download = `KCC_설계도면_${cName}.png`;
             link.href = tempCanvas.toDataURL('image/png');
